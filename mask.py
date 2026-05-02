@@ -47,6 +47,11 @@ def build_matcher(patterns: list[str]) -> re.Pattern:
     return re.compile(combined, re.IGNORECASE)
 
 
+def exact_field_pattern(field: str) -> str:
+    """Return a regex that matches a field name exactly."""
+    return f"^{re.escape(field)}$"
+
+
 def mask_value(value: Any, replacement: str) -> Any:
     """Return a safe representation of a redacted value."""
     if value is None:
@@ -279,7 +284,7 @@ Examples:
             f = f.strip()
             if f:
                 # Exact key name match (anchored)
-                patterns.append(re.escape(f))
+                patterns.append(exact_field_pattern(f))
 
     if args.pattern:
         patterns.append(args.pattern)
@@ -288,7 +293,11 @@ Examples:
         print("[json-mask] no patterns specified and --only set. Nothing to redact.", file=sys.stderr)
         sys.exit(2)
 
-    matcher = build_matcher(patterns)
+    try:
+        matcher = build_matcher(patterns)
+    except re.error as e:
+        print(f"[json-mask] invalid regex pattern: {e}", file=sys.stderr)
+        sys.exit(2)
 
     ok, errors = process_file_or_stdin(
         args.file,
