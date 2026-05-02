@@ -8,7 +8,14 @@ from io import StringIO
 
 # Import the module under test
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from mask import build_matcher, redact, DEFAULT_PATTERNS, DEFAULT_REPLACEMENT, mask_value
+from mask import (
+    build_matcher,
+    redact,
+    DEFAULT_PATTERNS,
+    DEFAULT_REPLACEMENT,
+    mask_value,
+    exact_field_pattern,
+)
 
 
 def make_matcher(patterns=None):
@@ -138,6 +145,14 @@ class TestRedact(unittest.TestCase):
         self.assertNotEqual(result["ssn"], "123-45-6789")
         self.assertEqual(result["name"], "Bob")
 
+    def test_exact_field_pattern_does_not_match_substrings(self):
+        matcher = build_matcher([exact_field_pattern("id")])
+        obj = {"id": "1234", "userid": "keep", "identity": "keep"}
+        result = redact(obj, matcher, DEFAULT_REPLACEMENT)
+        self.assertNotEqual(result["id"], "1234")
+        self.assertEqual(result["userid"], "keep")
+        self.assertEqual(result["identity"], "keep")
+
 
 class TestCLI(unittest.TestCase):
     def run_mask(self, input_data, extra_args=None):
@@ -166,6 +181,17 @@ class TestCLI(unittest.TestCase):
         output = json.loads(proc.stdout)
         self.assertNotEqual(output["mysecret"], "x")
         self.assertEqual(output["safe"], "y")
+
+    def test_custom_fields_are_exact(self):
+        proc = self.run_mask(
+            {"id": "1234", "userid": "alice", "identity": "public"},
+            ["--fields", "id", "--only"],
+        )
+        self.assertEqual(proc.returncode, 0)
+        output = json.loads(proc.stdout)
+        self.assertNotEqual(output["id"], "1234")
+        self.assertEqual(output["userid"], "alice")
+        self.assertEqual(output["identity"], "public")
 
     def test_pretty_output(self):
         proc = self.run_mask({"password": "x"}, ["--pretty"])
@@ -203,6 +229,19 @@ class TestCLI(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0)
         self.assertIn("password", proc.stdout)
+
+    def test_invalid_pattern_returns_usage_error(self):
+        cmd = [sys.executable, "mask.py", "--pattern", "[", "--quiet"]
+        proc = subprocess.run(
+            cmd,
+            input='{"safe":"value"}',
+            capture_output=True,
+            text=True,
+            cwd=__file__.rsplit("/", 1)[0],
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("invalid regex pattern", proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
 
     def test_quiet_suppresses_stderr(self):
         proc = self.run_mask({"password": "secret"}, ["--quiet"])
