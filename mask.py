@@ -139,7 +139,7 @@ def process_stream(
                     print(f"  - {k} ({stats[k]})", file=sys.stderr)
             else:
                 print("[dry-run] No sensitive fields found.", file=sys.stderr)
-            print(json.dumps(masked, indent=indent, separators=separators))
+            print(line)
         else:
             if stats and not quiet:
                 print(
@@ -178,13 +178,14 @@ def process_file_or_stdin(
                         print(f"  - {k} ({stats[k]})", file=sys.stderr)
                 else:
                     print("[dry-run] No sensitive fields found.", file=sys.stderr)
+                print(content, end="" if content.endswith("\n") else "\n")
             else:
                 if stats and not quiet:
                     print(
                         f"[json-mask] redacted {len(stats)} field(s): {', '.join(stats.keys())}",
                         file=sys.stderr,
                     )
-            print(json.dumps(masked, indent=indent, separators=separators))
+                print(json.dumps(masked, indent=indent, separators=separators))
             return 1, 0
         except json.JSONDecodeError:
             pass

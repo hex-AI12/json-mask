@@ -200,14 +200,18 @@ class TestCLI(unittest.TestCase):
         self.assertIn("\n", proc.stdout)
 
     def test_dry_run_shows_info(self):
-        proc = self.run_mask({"password": "secret"}, ["--dry-run"])
+        input_data = {"password": "secret"}
+        proc = self.run_mask(input_data, ["--dry-run"])
         self.assertEqual(proc.returncode, 0)
         self.assertIn("[dry-run]", proc.stderr)
+        self.assertEqual(json.loads(proc.stdout), input_data)
 
     def test_no_sensitive_fields_dry_run(self):
-        proc = self.run_mask({"name": "Alice"}, ["--dry-run"])
+        input_data = {"name": "Alice"}
+        proc = self.run_mask(input_data, ["--dry-run"])
         self.assertEqual(proc.returncode, 0)
         self.assertIn("No sensitive fields", proc.stderr)
+        self.assertEqual(json.loads(proc.stdout), input_data)
 
     def test_invalid_json(self):
         cmd = [sys.executable, "mask.py"]
@@ -276,6 +280,23 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(obj2["id"], 2)
         self.assertNotEqual(obj1["password"], "p1")
         self.assertNotEqual(obj2["token"], "t2")
+
+    def test_dry_run_ndjson_preserves_stdout(self):
+        cmd = [sys.executable, "mask.py", "--dry-run"]
+        ndjson = '\n'.join([
+            json.dumps({"password": "p1", "id": 1}),
+            json.dumps({"token": "t2", "id": 2}),
+        ])
+        proc = subprocess.run(
+            cmd,
+            input=ndjson,
+            capture_output=True,
+            text=True,
+            cwd=__file__.rsplit("/", 1)[0],
+        )
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(proc.stdout.rstrip("\n"), ndjson)
+        self.assertIn("[dry-run]", proc.stderr)
 
 
 if __name__ == "__main__":
